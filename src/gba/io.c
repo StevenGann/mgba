@@ -9,6 +9,7 @@
 #include <mgba/internal/gba/dma.h>
 #include <mgba/internal/gba/gba.h>
 #include <mgba/internal/gba/serialize.h>
+#include <mgba/internal/gba/serval-link.h>
 
 mLOG_DEFINE_CATEGORY(GBA_IO, "GBA I/O", "gba.io");
 
@@ -559,6 +560,10 @@ void GBAIOWrite(struct GBA* gba, uint32_t address, uint16_t value) {
 		}
 		// Fall through
 	default:
+		// Serval: the Serval Engine debug link's registers (serval-link.c)
+		if (GBAServalLinkWrite16(gba, address, value)) {
+			return;
+		}
 		if (address >= GBA_REG_DEBUG_STRING && address - GBA_REG_DEBUG_STRING < sizeof(gba->debugString)) {
 			STORE_16LE(value, address - GBA_REG_DEBUG_STRING, gba->debugString);
 			return;
@@ -719,6 +724,10 @@ void GBAIOWrite32(struct GBA* gba, uint32_t address, uint32_t value) {
 		value = GBADMAWriteDAD(gba, 3, value);
 		break;
 	default:
+		// Serval: the Serval Engine debug link's registers (serval-link.c)
+		if (GBAServalLinkWrite32(gba, address, value)) {
+			return;
+		}
 		if (address >= GBA_REG_DEBUG_STRING && address - GBA_REG_DEBUG_STRING < sizeof(gba->debugString)) {
 			STORE_32LE(value, address - GBA_REG_DEBUG_STRING, gba->debugString);
 			return;
@@ -992,9 +1001,15 @@ uint16_t GBAIORead(struct GBA* gba, uint32_t address) {
 			return 0x1DEA;
 		}
 		// Fall through
-	default:
+	default: {
+		// Serval: the Serval Engine debug link's registers (serval-link.c)
+		uint16_t link;
+		if (GBAServalLinkRead16(gba, address, &link)) {
+			return link;
+		}
 		mLOG(GBA_IO, GAME_ERROR, "Read from unused I/O register: %03X", address);
 		return GBALoadBad(gba->cpu);
+	}
 	}
 	return gba->memory.io[address >> 1];
 }

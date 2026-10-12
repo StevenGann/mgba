@@ -29,6 +29,7 @@ set(SOURCE_FILES
 	renderers/video-software.c
 	savedata.c
 	serialize.c
+	serval-link.c
 	sharkport.c
 	sio.c
 	sio/gbp.c
