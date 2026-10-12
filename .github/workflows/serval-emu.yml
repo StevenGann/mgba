@@ -1,0 +1,131 @@
+# Copyright (c) 2026 Steven Gann
+#
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at http://mozilla.org/MPL/2.0/.
+#
+# serval-emu (SERVAL.md): the serval branch's SDL frontend with the Serval
+# Engine debug link, built for Linux, macOS and Windows with the configuration
+# in src/platform/serval/options.cmake, its endpoint checked without a game
+# (src/platform/serval/link-smoke.py, on Linux), and each build kept as an
+# artifact: serval-emu, the SDL 2 library it was built with (macOS and
+# Windows; Linux uses the system's), SERVAL.md and the licences
+# (src/platform/serval/THIRD-PARTY.md says which).
+
+name: serval-emu
+
+on:
+  push:
+    branches: [serval]
+  pull_request:
+    branches: [serval]
+  workflow_dispatch:
+
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # mGBA's version string counts the commits
+      - name: Install the dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ninja-build libsdl2-dev zlib1g-dev
+      - name: Configure
+        run: cmake -C src/platform/serval/options.cmake -G Ninja -B build/serval
+      - name: Build
+        run: cmake --build build/serval --target serval-emu
+      - name: Check the endpoint
+        run: |
+          build/serval/serval-emu --version
+          python3 src/platform/serval/link-smoke.py build/serval/serval-emu
+      - name: Package
+        run: |
+          cmake --install build/serval --component serval-emu --prefix "$PWD/dist/install"
+          mkdir -p dist/serval-emu
+          cp dist/install/bin/serval-emu dist/serval-emu/
+          cp LICENSE SERVAL.md src/platform/serval/THIRD-PARTY.md dist/serval-emu/
+          cp src/third-party/libpng/LICENSE dist/serval-emu/libpng.txt
+          cp src/third-party/inih/LICENSE.txt dist/serval-emu/inih.txt
+          ldd dist/serval-emu/serval-emu
+      - uses: actions/upload-artifact@v4
+        with:
+          name: serval-emu-linux-x86_64
+          path: dist/serval-emu
+          retention-days: 90
+
+  macos:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Install the dependencies
+        run: brew install ninja sdl2
+      - name: Configure
+        run: cmake -C src/platform/serval/options.cmake -G Ninja -B build/serval -DCMAKE_PREFIX_PATH="$(brew --prefix sdl2)"
+      - name: Build
+        run: cmake --build build/serval --target serval-emu
+      - name: Package
+        run: |
+          mkdir -p dist/serval-emu
+          cp build/serval/serval-emu dist/serval-emu/
+          sdl=$(otool -L build/serval/serval-emu | awk '/libSDL2/ {print $1}')
+          cp "$sdl" dist/serval-emu/
+          name=$(basename "$sdl")
+          chmod u+w "dist/serval-emu/$name"
+          install_name_tool -id "@executable_path/$name" "dist/serval-emu/$name"
+          install_name_tool -change "$sdl" "@executable_path/$name" dist/serval-emu/serval-emu
+          codesign --force --sign - "dist/serval-emu/$name" dist/serval-emu/serval-emu
+          otool -L dist/serval-emu/serval-emu
+          dist/serval-emu/serval-emu --version
+          cp LICENSE SERVAL.md src/platform/serval/THIRD-PARTY.md dist/serval-emu/
+          cp src/third-party/libpng/LICENSE dist/serval-emu/libpng.txt
+          cp src/third-party/inih/LICENSE.txt dist/serval-emu/inih.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: serval-emu-macos-arm64
+          path: dist/serval-emu
+          retention-days: 90
+
+  windows:
+    runs-on: windows-2022
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          install: >-
+            git
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-ninja
+            mingw-w64-ucrt-x86_64-SDL2
+            mingw-w64-ucrt-x86_64-zlib
+      - name: Configure
+        run: cmake -C src/platform/serval/options.cmake -G Ninja -B build/serval
+      - name: Build
+        run: cmake --build build/serval --target serval-emu
+      - name: Package
+        run: |
+          mkdir -p dist/serval-emu
+          cp build/serval/serval-emu.exe dist/serval-emu/
+          # The DLLs it needs from the toolchain's prefix: SDL 2, zlib, the runtime.
+          ldd build/serval/serval-emu.exe | awk '/\/ucrt64\// {print $3}' | xargs -r -I{} cp {} dist/serval-emu/
+          ls dist/serval-emu
+          dist/serval-emu/serval-emu.exe --version
+          cp LICENSE SERVAL.md src/platform/serval/THIRD-PARTY.md dist/serval-emu/
+          cp src/third-party/libpng/LICENSE dist/serval-emu/libpng.txt
+          cp src/third-party/inih/LICENSE.txt dist/serval-emu/inih.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: serval-emu-windows-x86_64
+          path: dist/serval-emu
+          retention-days: 90
