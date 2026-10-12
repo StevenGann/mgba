@@ -132,3 +132,6 @@ if(UNIX)
 endif()
 
 debug_strip(${BINARY_NAME}-sdl)
+
+# Serval: serval-emu, the SDL frontend with the Serval Engine debug link (SERVAL.md)
+include(${PROJECT_SOURCE_DIR}/src/platform/serval/serval-emu.cmake)
